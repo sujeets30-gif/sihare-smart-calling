@@ -293,9 +293,43 @@ button:active{transform:scale(.97);}
   .stats-grid{grid-template-columns:repeat(2,1fr);}
   .cm-status-grid{grid-template-columns:repeat(2,1fr);}
 }
+
+/* LICENSE GATE */
+#licenseGate{position:fixed;inset:0;background:var(--bg);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;}
+#licenseGate.hidden{display:none;}
+.lg-card{width:100%;max-width:360px;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:28px 22px;box-shadow:var(--shadow);}
+.lg-logo{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#1f6feb,#58a6ff);display:flex;align-items:center;justify-content:center;font-size:28px;margin:0 auto 14px;box-shadow:0 4px 14px rgba(31,111,235,.4);}
+.lg-title{font-size:18px;font-weight:800;text-align:center;color:var(--text);margin-bottom:4px;}
+.lg-sub{font-size:12px;color:var(--muted);text-align:center;margin-bottom:20px;}
+.lg-field{margin-bottom:14px;}
+.lg-field label{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:600;margin-bottom:6px;}
+.lg-field input{width:100%;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;color:var(--text);font-size:14px;outline:none;}
+.lg-field input:focus{border-color:var(--accent);}
+.lg-btn{width:100%;background:linear-gradient(135deg,#1f6feb,#58a6ff);color:#fff;border:none;border-radius:10px;padding:13px;font-size:14px;font-weight:700;cursor:pointer;margin-top:6px;}
+.lg-btn:active{opacity:.85;}
+.lg-err{color:var(--red);font-size:12px;text-align:center;margin-top:10px;display:none;}
 </style>
 </head>
 <body>
+
+<!-- LICENSE GATE -->
+<div id="licenseGate">
+  <div class="lg-card">
+    <div class="lg-logo">📞</div>
+    <div class="lg-title">DialFlow CRM</div>
+    <div class="lg-sub">Continue karne ke liye apni details bharein</div>
+    <div class="lg-field">
+      <label for="lgName">Naam</label>
+      <input type="text" id="lgName" placeholder="Apna naam likhein" autocomplete="off">
+    </div>
+    <div class="lg-field">
+      <label for="lgLicense">License No.</label>
+      <input type="text" id="lgLicense" placeholder="License number likhein" autocomplete="off">
+    </div>
+    <button class="lg-btn" id="lgSubmit">Continue</button>
+    <div class="lg-err" id="lgErr">Dono fields bharna zaroori hai</div>
+  </div>
+</div>
 
 <!-- HEADER -->
 <div class="header">
@@ -591,6 +625,63 @@ const PAGE_SIZE=60;
 const STATE_OPTS=STATES.map(s=>`<option value="${s}">${s}</option>`).join('');
 const LANG_OPTS=LANGUAGES.map(l=>`<option value="${l[0]}">${l[1]}</option>`).join('');
 const STATUS_BTNS=STATUSES.map(s=>`<button class="status-btn" data-ss="${s}">${STATUS_LABEL[s]}</button>`).join('');
+
+/* ── LICENSE GATE ── */
+/* PASTE YOUR GITHUB GIST "RAW" URL HERE — JSON array of active license numbers.
+   e.g. ["LIC001","LIC002","LIC003"]
+   Remove a license from that list + save the gist => that user gets auto-logged-out. */
+const LICENSE_LIST_URL = "https://gist.githubusercontent.com/sujeets30-gif/54538556c4057bc6bccf7de7ca87e28f/raw/gistfile1.txt";
+
+function lgShowGate(msg){
+  const gate=document.getElementById('licenseGate');
+  gate.classList.remove('hidden');
+  if(msg){
+    const errEl=document.getElementById('lgErr');
+    errEl.textContent=msg;
+    errEl.style.display='block';
+  }
+}
+
+function lgCheckRevoked(){
+  if(!LICENSE_LIST_URL || LICENSE_LIST_URL.indexOf('PASTE_YOUR')===0) return; // not configured yet
+  const saved=localStorage.getItem('dialflow-license');
+  if(!saved) return;
+  let lic;
+  try{ lic=JSON.parse(saved).license; }catch(e){ return; }
+  fetch(LICENSE_LIST_URL,{cache:'no-store'})
+    .then(r=>r.json())
+    .then(validList=>{
+      if(!Array.isArray(validList)) return;
+      if(validList.indexOf(lic)===-1){
+        localStorage.removeItem('dialflow-license');
+        lgShowGate('Aapka license revoke ho gaya hai. Naye details ke saath dobara login karein.');
+      }
+    })
+    .catch(()=>{ /* offline / fetch fail => don't block user */ });
+}
+
+(function(){
+  const gate=document.getElementById('licenseGate');
+  const saved=localStorage.getItem('dialflow-license');
+  if(saved){
+    gate.classList.add('hidden');
+    lgCheckRevoked(); // background check, will re-show gate if revoked
+  }
+  const nameEl=document.getElementById('lgName');
+  const licEl=document.getElementById('lgLicense');
+  const errEl=document.getElementById('lgErr');
+  document.getElementById('lgSubmit').addEventListener('click',function(){
+    const name=nameEl.value.trim();
+    const lic=licEl.value.trim();
+    if(!name||!lic){ errEl.textContent='Dono fields bharna zaroori hai'; errEl.style.display='block'; return; }
+    errEl.style.display='none';
+    localStorage.setItem('dialflow-license',JSON.stringify({name:name,license:lic,ts:Date.now()}));
+    gate.classList.add('hidden');
+  });
+  licEl.addEventListener('keydown',function(e){ if(e.key==='Enter') document.getElementById('lgSubmit').click(); });
+  // re-check every 10 minutes while app stays open
+  setInterval(lgCheckRevoked, 10*60*1000);
+})();
 
 /* ── FAST LOCAL STORAGE ── */
 const _mem={};
